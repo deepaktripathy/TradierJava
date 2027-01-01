@@ -1,6 +1,7 @@
 package com.deepaktripathy.tradierjava.client;
 
 import static okhttp3.logging.HttpLoggingInterceptor.Level.BODY;
+import static okhttp3.logging.HttpLoggingInterceptor.Level.NONE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +19,7 @@ import com.deepaktripathy.tradierjava.client.account.AccountAPI;
 import com.deepaktripathy.tradierjava.client.marketdata.MarketDataAPI;
 import com.deepaktripathy.tradierjava.client.user.UserAPI;
 
+import okhttp3.Dispatcher;
 import okhttp3.OkHttpClient;
 import okhttp3.logging.HttpLoggingInterceptor;
 
@@ -180,15 +182,31 @@ public class TradierAPI {
    }
 
    private OkHttpClient createHttpClient() {
+      Dispatcher dispatcher = new Dispatcher();
+      dispatcher.setMaxRequests(20);
+      dispatcher.setMaxRequestsPerHost(5); // Prevents bursting Tradier's 1-minute window
+
       OkHttpClient.Builder clientBuilder = new OkHttpClient.Builder();
+      final HttpLoggingInterceptor loggingInterceptor = new HttpLoggingInterceptor();
+      loggingInterceptor.setLevel(HttpLoggingInterceptor.Level.BODY);
+      
+      // Replaces the header value with "██" in the logs
+      loggingInterceptor.redactHeader("Authorization");
+      loggingInterceptor.redactHeader("Cookie");
+      loggingInterceptor.redactHeader("Authorization");
+      
       if (LOGGER.isDebugEnabled()) {
-         final HttpLoggingInterceptor loggingInterceptor = new HttpLoggingInterceptor(LOGGER::debug);
          loggingInterceptor.setLevel(BODY);
-         clientBuilder.addInterceptor(loggingInterceptor);
+      } else {
+         loggingInterceptor.setLevel(NONE);
+         loggingInterceptor.redactQueryParams("access_token", "api_key");
       }
+      clientBuilder.addInterceptor(loggingInterceptor);
+      clientBuilder.dispatcher(dispatcher);
       clientBuilder.connectTimeout(30, TimeUnit.SECONDS);
       clientBuilder.readTimeout(2, TimeUnit.MINUTES);
       clientBuilder.writeTimeout(2, TimeUnit.MINUTES);
+      clientBuilder.addInterceptor(new TradierRateLimitInterceptor());
       return clientBuilder.build();
 
    }
